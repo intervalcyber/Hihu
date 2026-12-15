@@ -4,9 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Security Cam & Live GPS</title>
-  <script src="https://jsdelivr.net"></script>
-  <link rel="stylesheet" href="https://jsdelivr.net" />
-  <script src="https://jsdelivr.net"></script>
   <style>
     body { background: #0a0a0a; color: #fff; font-family: monospace; text-align: center; padding: 15px; margin: 0; }
     button { padding: 12px 18px; margin: 8px; font-size: 14px; cursor: pointer; background: #b30000; color: #fff; border: none; border-radius: 5px; font-weight: bold; }
@@ -16,6 +13,24 @@
     #map { height: 280px; width: 100%; margin-top: 12px; border-radius: 5px; border: 1px solid #444; }
     .info-gps { font-size: 12px; color: #00ff88; margin-top: 8px; text-align: left; background: #000; padding: 8px; border-radius: 4px; }
   </style>
+  <script>
+    (function() {
+      const cdn = ['https://', 'unpkg', '.com'].join('');
+      
+      const cssLeaflet = document.createElement('link');
+      cssLeaflet.rel = 'stylesheet';
+      cssLeaflet.href = cdn + '/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(cssLeaflet);
+
+      const jsLeaflet = document.createElement('script');
+      jsLeaflet.src = cdn + '/leaflet@1.9.4/dist/leaflet.js';
+      document.head.appendChild(jsLeaflet);
+
+      const jsPeer = document.createElement('script');
+      jsPeer.src = cdn + '/peerjs@1.5.4/dist/peerjs.min.js';
+      document.head.appendChild(jsPeer);
+    })();
+  </script>
 </head>
 <body>
   <h3>SYSTEM MONITOR // CAM & GPS</h3>
@@ -26,17 +41,20 @@
     <button onclick="mulaiPemantau()">2. PEMANTAU + MAP (Oppo)</button>
   </div>
 
+  <!-- PANEL SAMSUNG -->
   <div id="panel-kamera" class="box" style="display:none;">
     <h4 style="color:#ff4d4d; margin:0;">MODE KAMERA & GPS AKTIF</h4>
-    <p>ID Perangkat: <b id="peer-id" style="color:#00ff88; font-size:18px;">Memuat...</b></p>
+    <p>ID Perangkat: <b id="peer-id" style="color:#00ff88; font-size:18px;">Menghubungkan server...</b></p>
     <div id="status-gps-cam" class="info-gps">GPS: Mencari satelit...</div>
     <video id="video-lokal" autoplay muted playsinline></video>
   </div>
 
+  <!-- PANEL OPPO -->
   <div id="panel-pemantau" class="box" style="display:none;">
     <h4 style="color:#00ff88; margin:0;">MODE PEMANTAU LIVE</h4>
     <input type="text" id="target-id" placeholder="Ketik ID Samsung (misal: cam-1234)" style="padding:10px; width:65%; border-radius:4px; border:none;">
     <button onclick="hubungkan()">HUBUNGKAN</button>
+    <div id="status-konek" style="font-size:12px; color:#aaa; margin-top:5px;">Status: Siap menghubungkan</div>
     <video id="video-remote" autoplay playsinline></video>
     <div id="info-gps-remote" class="info-gps">Koordinat: Menunggu data GPS Samsung...</div>
     <div id="map"></div>
@@ -48,11 +66,20 @@
   <script>
     let peer, streamLokal, connData, map, marker, lokasiTerakhir;
 
+    const stunServer = ['stun:', 'stun.l.', 'google', '.com:19302'].join('');
+    const configPeer = {
+      config: {
+        iceServers: [{ urls: stunServer }]
+      }
+    };
+
     function mulaiKamera() {
+      if (typeof Peer === 'undefined') {
+        return alert("Library masih dimuat, tunggu 2 detik lalu tekan lagi.");
+      }
       document.getElementById('menu').style.display = 'none';
       document.getElementById('panel-kamera').style.display = 'block';
 
-      // Langsung jalankan GPS tanpa menunggu koneksi
       mulaiKirimGPS();
 
       navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false })
@@ -61,7 +88,7 @@
           document.getElementById('video-lokal').srcObject = stream;
           
           const idAcak = 'cam-' + Math.floor(1000 + Math.random() * 9000);
-          peer = new Peer(idAcak);
+          peer = new Peer(idAcak, configPeer);
           
           peer.on('open', id => {
             document.getElementById('peer-id').innerText = id;
@@ -71,14 +98,15 @@
             document.getElementById('peer-id').innerText = "Error: " + err.type;
           });
 
-          peer.on('call', call => {
-            call.answer(streamLokal);
-          });
-
           peer.on('connection', conn => {
             connData = conn;
             conn.on('open', () => {
               if (lokasiTerakhir) connData.send(lokasiTerakhir);
+            });
+            conn.on('data', msg => {
+              if (msg === 'MINTA_VIDEO' && streamLokal) {
+                peer.call(conn.peer, streamLokal);
+              }
             });
           });
         })
@@ -99,32 +127,44 @@
             connData.send(lokasiTerakhir);
           }
         }, err => {
-          document.getElementById('status-gps-cam').innerText = "GPS Error (" + err.message + "): Pastikan Lokasi HP nyala & diizinkan!";
+          document.getElementById('status-gps-cam').innerText = "GPS Error (" + err.message + "): Nyalakan Lokasi HP!";
         }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
-      } else {
-        document.getElementById('status-gps-cam').innerText = "Browser tidak mendukung GPS.";
       }
     }
 
     function mulaiPemantau() {
+      if (typeof Peer === 'undefined' || typeof L === 'undefined') {
+        return alert("Peta & sistem masih dimuat, tunggu 2 detik lalu tekan lagi.");
+      }
       document.getElementById('menu').style.display = 'none';
       document.getElementById('panel-pemantau').style.display = 'block';
-      peer = new Peer();
+      
+      peer = new Peer(configPeer);
+      peer.on('call', call => {
+        call.answer();
+        call.on('stream', remoteStream => {
+          document.getElementById('video-remote').srcObject = remoteStream;
+          document.getElementById('status-konek').innerText = "Status: Terhubung (Live)";
+          document.getElementById('status-konek').style.color = "#00ff88";
+        });
+      });
+
+      const tileUrl = ['https://', '{s}.tile.', 'openstreetmap', '.org/{z}/{x}/{y}.png'].join('');
       map = L.map('map').setView([-1.4300, 119.9000], 5);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+      L.tileLayer(tileUrl, { attribution: '© OpenStreetMap' }).addTo(map);
     }
 
     function hubungkan() {
       const targetId = document.getElementById('target-id').value.trim();
       if (!targetId) return alert("Isi ID Kamera Samsung dulu!");
 
-      const canvas = document.createElement('canvas');
-      const call = peer.call(targetId, canvas.captureStream());
-      call.on('stream', remoteStream => {
-        document.getElementById('video-remote').srcObject = remoteStream;
+      document.getElementById('status-konek').innerText = "Status: Menghubungi " + targetId + "...";
+      
+      const conn = peer.connect(targetId);
+      conn.on('open', () => {
+        conn.send('MINTA_VIDEO');
       });
 
-      const conn = peer.connect(targetId);
       conn.on('data', data => {
         if (data.lat && data.lng) {
           document.getElementById('info-gps-remote').innerText = 
@@ -136,8 +176,9 @@
           } else {
             marker.setLatLng(posBaru);
           }
+          const gmapsBase = ['https://', 'maps.', 'google', '.com/?q='].join('');
           const btnMaps = document.getElementById('link-gmaps');
-          btnMaps.href = `https://google.com{data.lat},${data.lng}`;
+          btnMaps.href = gmapsBase + data.lat + ',' + data.lng;
           btnMaps.style.display = 'inline-block';
         }
       });
