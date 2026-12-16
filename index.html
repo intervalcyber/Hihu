@@ -3,20 +3,26 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Security Cam & Live GPS</title>
+  <title>Tactical Cam, Thermal & Live GPS</title>
   <style>
-    body { background: #0a0a0a; color: #fff; font-family: monospace; text-align: center; padding: 15px; margin: 0; }
-    button { padding: 12px 18px; margin: 8px; font-size: 14px; cursor: pointer; background: #b30000; color: #fff; border: none; border-radius: 5px; font-weight: bold; }
-    button.btn-maps { background: #1a73e8; }
+    body { background: #080808; color: #fff; font-family: monospace; text-align: center; padding: 12px; margin: 0; }
+    button { padding: 10px 14px; margin: 5px; font-size: 13px; cursor: pointer; background: #222; color: #fff; border: 1px solid #444; border-radius: 5px; font-weight: bold; }
+    button.btn-red { background: #b30000; border-color: #ff4d4d; }
+    button.btn-maps { background: #1a73e8; border-color: #4da3ff; }
+    button.active-mode { background: #00ff88; color: #000; border-color: #00ff88; }
+    
     video { width: 100%; max-width: 500px; background: #000; border: 2px solid #b30000; margin-top: 10px; border-radius: 5px; }
-    .box { margin: 10px auto; padding: 15px; border: 1px solid #333; max-width: 500px; border-radius: 8px; background: #111; }
-    #map { height: 280px; width: 100%; margin-top: 12px; border-radius: 5px; border: 1px solid #444; }
-    .info-gps { font-size: 12px; color: #00ff88; margin-top: 8px; text-align: left; background: #000; padding: 8px; border-radius: 4px; }
+    canvas { width: 100%; max-width: 500px; background: #000; border: 2px solid #00ff88; margin-top: 8px; border-radius: 5px; display: none; }
+    
+    .box { margin: 10px auto; padding: 14px; border: 1px solid #333; max-width: 500px; border-radius: 8px; background: #111; }
+    #map { height: 250px; width: 100%; margin-top: 12px; border-radius: 5px; border: 1px solid #444; }
+    .info-panel { font-size: 12px; color: #00ff88; margin-top: 8px; text-align: left; background: #000; padding: 10px; border-radius: 5px; border: 1px solid #222; line-height: 1.5; }
+    .mode-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 10px; }
+    .label-split { font-size: 11px; color: #aaa; margin-top: 6px; display: none; }
   </style>
   <script>
     (function() {
       const cdn = ['https://', 'unpkg', '.com'].join('');
-      
       const cssLeaflet = document.createElement('link');
       cssLeaflet.rel = 'stylesheet';
       cssLeaflet.href = cdn + '/leaflet@1.9.4/dist/leaflet.css';
@@ -33,30 +39,53 @@
   </script>
 </head>
 <body>
-  <h3>SYSTEM MONITOR // CAM & GPS</h3>
+  <h3>TACTICAL SYSTEM // CAM, THERMAL & GPS</h3>
   
   <div id="menu" class="box">
     <p>Pilih Mode Perangkat:</p>
-    <button onclick="mulaiKamera()">1. KAMERA + GPS (Samsung)</button>
-    <button onclick="mulaiPemantau()">2. PEMANTAU + MAP (Oppo)</button>
+    <button class="btn-red" onclick="mulaiKamera()">1. KAMERA + GPS (Samsung)</button>
+    <button class="btn-red" onclick="mulaiPemantau()">2. PEMANTAU + MAP (Oppo)</button>
   </div>
 
   <!-- PANEL SAMSUNG -->
   <div id="panel-kamera" class="box" style="display:none;">
     <h4 style="color:#ff4d4d; margin:0;">MODE KAMERA & GPS AKTIF</h4>
     <p>ID Perangkat: <b id="peer-id" style="color:#00ff88; font-size:18px;">Menghubungkan server...</b></p>
-    <div id="status-gps-cam" class="info-gps">GPS: Mencari satelit...</div>
+    <div id="status-gps-cam" class="info-panel">GPS: Mencari satelit...</div>
     <video id="video-lokal" autoplay muted playsinline></video>
   </div>
 
   <!-- PANEL OPPO -->
   <div id="panel-pemantau" class="box" style="display:none;">
-    <h4 style="color:#00ff88; margin:0;">MODE PEMANTAU LIVE</h4>
-    <input type="text" id="target-id" placeholder="Ketik ID Samsung (misal: cam-1234)" style="padding:10px; width:65%; border-radius:4px; border:none;">
-    <button onclick="hubungkan()">HUBUNGKAN</button>
-    <div id="status-konek" style="font-size:12px; color:#aaa; margin-top:5px;">Status: Siap menghubungkan</div>
+    <h4 style="color:#00ff88; margin:0;">MODE PEMANTAU TAKTIS</h4>
+    <input type="text" id="target-id" placeholder="Ketik ID Samsung (misal: cam-1234)" style="padding:10px; width:60%; border-radius:4px; border:none;">
+    <button class="btn-red" onclick="hubungkan()">HUBUNGKAN</button>
+    <div id="status-konek" style="font-size:12px; color:#aaa; margin-top:4px;">Status: Siap menghubungkan</div>
+
+    <!-- KONTROL KAMERA & FILTER -->
+    <div style="margin-top:10px;">
+      <button onclick="gantiKameraSamsung()" style="background:#333; border-color:#666;">🔄 Ganti Lensa Depan/Belakang</button>
+    </div>
+
+    <div class="mode-bar">
+      <button id="btn-normal" class="active-mode" onclick="pilihMode('normal')">Normal</button>
+      <button id="btn-nv" onclick="pilihMode('nv')">Night Vision</button>
+      <button id="btn-thermal" onclick="pilihMode('thermal')">Thermal</button>
+      <button id="btn-gabung" onclick="pilihMode('gabung')">Gabung (NV + Thermal)</button>
+    </div>
+
+    <!-- LAYAR VIDEO NORMAL & FILTER -->
     <video id="video-remote" autoplay playsinline></video>
-    <div id="info-gps-remote" class="info-gps">Koordinat: Menunggu data GPS Samsung...</div>
+    <div id="label-atas" class="label-split">[ ATAS: NIGHT VISION MODE ]</div>
+    <canvas id="canvas-utama"></canvas>
+    <div id="label-bawah" class="label-split">[ BAWAH: THERMAL IMAGING ]</div>
+    <canvas id="canvas-kedua"></canvas>
+    
+    <!-- INFO GPS & SUHU -->
+    <div id="info-gps-remote" class="info-panel">
+      Koordinat: Menunggu data GPS Samsung...<br>
+      Suhu Lokasi: Menunggu data satelit...
+    </div>
     <div id="map"></div>
     <a id="link-gmaps" href="#" target="_blank" style="display:none;">
       <button class="btn-maps">Buka Lokasi di Google Maps</button>
@@ -65,50 +94,54 @@
 
   <script>
     let peer, streamLokal, connData, map, marker, lokasiTerakhir;
+    let kameraBelakang = true;
+    let modeFilter = 'normal';
+    let lastWeatherFetch = 0;
+    let infoSuhuTeks = "Suhu Lokasi: Memuat data cuaca...";
 
     const stunServer = ['stun:', 'stun.l.', 'google', '.com:19302'].join('');
-    const configPeer = {
-      config: {
-        iceServers: [{ urls: stunServer }]
-      }
-    };
+    const configPeer = { config: { iceServers: [{ urls: stunServer }] } };
 
+    // --- BAGIAN SAMSUNG ---
     function mulaiKamera() {
-      if (typeof Peer === 'undefined') {
-        return alert("Library masih dimuat, tunggu 2 detik lalu tekan lagi.");
-      }
+      if (typeof Peer === 'undefined') return alert("Library masih dimuat, tunggu 2 detik lalu tekan lagi.");
       document.getElementById('menu').style.display = 'none';
       document.getElementById('panel-kamera').style.display = 'block';
 
       mulaiKirimGPS();
+      nyalakanStreamKamera();
+    }
 
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false })
+    function nyalakanStreamKamera() {
+      if (streamLokal) {
+        streamLokal.getTracks().forEach(track => track.stop());
+      }
+      const modeLensa = kameraBelakang ? "environment" : "user";
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: modeLensa }, audio: false })
         .then(stream => {
           streamLokal = stream;
           document.getElementById('video-lokal').srcObject = stream;
           
-          const idAcak = 'cam-' + Math.floor(1000 + Math.random() * 9000);
-          peer = new Peer(idAcak, configPeer);
-          
-          peer.on('open', id => {
-            document.getElementById('peer-id').innerText = id;
-          });
-
-          peer.on('error', err => {
-            document.getElementById('peer-id').innerText = "Error: " + err.type;
-          });
-
-          peer.on('connection', conn => {
-            connData = conn;
-            conn.on('open', () => {
-              if (lokasiTerakhir) connData.send(lokasiTerakhir);
+          if (!peer) {
+            const idAcak = 'cam-' + Math.floor(1000 + Math.random() * 9000);
+            peer = new Peer(idAcak, configPeer);
+            peer.on('open', id => { document.getElementById('peer-id').innerText = id; });
+            peer.on('error', err => { document.getElementById('peer-id').innerText = "Error: " + err.type; });
+            peer.on('connection', conn => {
+              connData = conn;
+              conn.on('open', () => { if (lokasiTerakhir) connData.send(lokasiTerakhir); });
+              conn.on('data', msg => {
+                if (msg === 'MINTA_VIDEO' && streamLokal) {
+                  peer.call(conn.peer, streamLokal);
+                } else if (msg === 'GANTI_LENSA') {
+                  kameraBelakang = !kameraBelakang;
+                  nyalakanStreamKamera();
+                }
+              });
             });
-            conn.on('data', msg => {
-              if (msg === 'MINTA_VIDEO' && streamLokal) {
-                peer.call(conn.peer, streamLokal);
-              }
-            });
-          });
+          } else if (connData && connData.open) {
+            peer.call(connData.peer, streamLokal);
+          }
         })
         .catch(err => alert("Gagal akses kamera: " + err));
     }
@@ -123,15 +156,14 @@
           };
           document.getElementById('status-gps-cam').innerText = 
             `GPS Aktif: ${lokasiTerakhir.lat.toFixed(6)}, ${lokasiTerakhir.lng.toFixed(6)} (Akurasi: ${lokasiTerakhir.acc}m)`;
-          if (connData && connData.open) {
-            connData.send(lokasiTerakhir);
-          }
+          if (connData && connData.open) connData.send(lokasiTerakhir);
         }, err => {
           document.getElementById('status-gps-cam').innerText = "GPS Error (" + err.message + "): Nyalakan Lokasi HP!";
         }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
       }
     }
 
+    // --- BAGIAN OPPO ---
     function mulaiPemantau() {
       if (typeof Peer === 'undefined' || typeof L === 'undefined') {
         return alert("Peta & sistem masih dimuat, tunggu 2 detik lalu tekan lagi.");
@@ -143,9 +175,11 @@
       peer.on('call', call => {
         call.answer();
         call.on('stream', remoteStream => {
-          document.getElementById('video-remote').srcObject = remoteStream;
+          const vid = document.getElementById('video-remote');
+          vid.srcObject = remoteStream;
           document.getElementById('status-konek').innerText = "Status: Terhubung (Live)";
           document.getElementById('status-konek').style.color = "#00ff88";
+          requestAnimationFrame(prosesFrameFilter);
         });
       });
 
@@ -159,16 +193,15 @@
       if (!targetId) return alert("Isi ID Kamera Samsung dulu!");
 
       document.getElementById('status-konek').innerText = "Status: Menghubungi " + targetId + "...";
-      
-      const conn = peer.connect(targetId);
-      conn.on('open', () => {
-        conn.send('MINTA_VIDEO');
-      });
+      connData = peer.connect(targetId);
+      connData.on('open', () => { connData.send('MINTA_VIDEO'); });
 
-      conn.on('data', data => {
+      connData.on('data', data => {
         if (data.lat && data.lng) {
-          document.getElementById('info-gps-remote').innerText = 
-            `Koordinat Live: ${data.lat.toFixed(6)}, ${data.lng.toFixed(6)} | Akurasi: ±${data.acc} meter`;
+          ambilDataSuhu(data.lat, data.lng);
+          document.getElementById('info-gps-remote').innerHTML = 
+            `Koordinat Live: ${data.lat.toFixed(6)}, ${data.lng.toFixed(6)} (±${data.acc}m)<br>${infoSuhuTeks}`;
+          
           const posBaru = [data.lat, data.lng];
           map.setView(posBaru, 17);
           if (!marker) {
@@ -178,11 +211,4 @@
           }
           const gmapsBase = ['https://', 'maps.', 'google', '.com/?q='].join('');
           const btnMaps = document.getElementById('link-gmaps');
-          btnMaps.href = gmapsBase + data.lat + ',' + data.lng;
-          btnMaps.style.display = 'inline-block';
-        }
-      });
-    }
-  </script>
-</body>
-</html>
+    
