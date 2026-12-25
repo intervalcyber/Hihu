@@ -3,70 +3,213 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tactical Cam, Thermal & Live GPS</title>
+  <title>Tactical Cam, Thermal &amp; Live GPS</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
   <style>
-    body { background: #080808; color: #fff; font-family: monospace; text-align: center; padding: 12px; margin: 0; }
-    button { padding: 10px 14px; margin: 5px; font-size: 13px; cursor: pointer; background: #222; color: #fff; border: 1px solid #444; border-radius: 5px; font-weight: bold; }
+    * { box-sizing: border-box; }
+    body {
+      background: #080808;
+      color: #fff;
+      font-family: monospace;
+      text-align: center;
+      padding: 12px;
+      margin: 0;
+    }
+    h3 { margin: 8px 0 12px; letter-spacing: 0.5px; }
+    button, .btn-maps-link {
+      padding: 10px 12px;
+      margin: 4px;
+      font-size: 13px;
+      cursor: pointer;
+      background: #222;
+      color: #fff;
+      border: 1px solid #444;
+      border-radius: 5px;
+      font-weight: bold;
+      font-family: inherit;
+      text-decoration: none;
+      display: inline-block;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.btn-red { background: #b30000; border-color: #ff4d4d; }
-    button.btn-maps { background: #1a73e8; border-color: #4da3ff; }
+    button.btn-gray { background: #333; border-color: #666; }
+    button.btn-blue { background: #1a73e8; border-color: #4da3ff; }
+    .btn-maps-link { background: #1a73e8; border-color: #4da3ff; margin-top: 10px; }
     button.active-mode { background: #00ff88; color: #000; border-color: #00ff88; }
-    
-    video { width: 100%; max-width: 500px; background: #000; border: 2px solid #b30000; margin-top: 10px; border-radius: 5px; }
-    canvas { width: 100%; max-width: 500px; background: #000; border: 2px solid #00ff88; margin-top: 8px; border-radius: 5px; display: none; }
-    
-    .box { margin: 10px auto; padding: 14px; border: 1px solid #333; max-width: 500px; border-radius: 8px; background: #111; }
-    #map { height: 250px; width: 100%; margin-top: 12px; border-radius: 5px; border: 1px solid #444; }
-    .info-panel { font-size: 12px; color: #00ff88; margin-top: 8px; text-align: left; background: #000; padding: 10px; border-radius: 5px; border: 1px solid #222; line-height: 1.5; }
-    .mode-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 10px; }
-    .label-split { font-size: 11px; color: #aaa; margin-top: 6px; display: none; }
+    button.recording { background: #ff2a2a; border-color: #ff8888; color: #fff; }
+
+    input[type="text"], input[type="password"] {
+      padding: 10px;
+      border-radius: 4px;
+      border: 1px solid #444;
+      background: #1a1a1a;
+      color: #fff;
+      font-family: inherit;
+      font-size: 13px;
+    }
+
+    video, canvas {
+      width: 100%;
+      max-width: 500px;
+      background: #000;
+      margin-top: 8px;
+      border-radius: 5px;
+      display: block;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    video { border: 2px solid #b30000; }
+    canvas { border: 2px solid #00ff88; display: none; }
+
+    /* Sembunyikan video secara visual agar decoding frame di Android tetap jalan */
+    .video-hidden {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+      left: -9999px;
+      top: -9999px;
+    }
+
+    .box {
+      margin: 10px auto;
+      padding: 14px;
+      border: 1px solid #333;
+      max-width: 520px;
+      border-radius: 8px;
+      background: #111;
+    }
+    .form-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-top: 10px;
+    }
+    .form-row #target-id { flex: 2 1 160px; }
+    .form-row #target-pin { flex: 1 1 90px; }
+
+    .auth-box {
+      background: #000;
+      border: 1px solid #2b2b2b;
+      border-radius: 6px;
+      padding: 10px;
+      margin: 10px 0;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+    .auth-val { color: #00ff88; font-size: 18px; font-weight: bold; }
+    .auth-pin { color: #ffd166; font-size: 18px; font-weight: bold; }
+
+    #map {
+      height: 260px;
+      width: 100%;
+      margin-top: 12px;
+      border-radius: 5px;
+      border: 1px solid #444;
+      background: #1a1a1a;
+    }
+    .info-panel {
+      font-size: 12px;
+      color: #00ff88;
+      margin-top: 8px;
+      text-align: left;
+      background: #000;
+      padding: 10px;
+      border-radius: 5px;
+      border: 1px solid #222;
+      line-height: 1.6;
+    }
+    .info-panel div { word-break: break-word; }
+    .muted-text { color: #aaa; font-size: 11px; margin-top: 6px; }
+    .status-line { font-size: 12px; color: #aaa; margin-top: 6px; }
+    .mode-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 4px;
+      margin-top: 8px;
+    }
+    .label-split {
+      font-size: 11px;
+      color: #aaa;
+      margin-top: 8px;
+      display: none;
+    }
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .header-row h4 { margin: 0; font-size: 14px; text-align: left; }
   </style>
-  <script>
-    (function() {
-      const cdn = ['https://', 'unpkg', '.com'].join('');
-      const cssLeaflet = document.createElement('link');
-      cssLeaflet.rel = 'stylesheet';
-      cssLeaflet.href = cdn + '/leaflet@1.9.4/dist/leaflet.css';
-      document.head.appendChild(cssLeaflet);
-
-      const jsLeaflet = document.createElement('script');
-      jsLeaflet.src = cdn + '/leaflet@1.9.4/dist/leaflet.js';
-      document.head.appendChild(jsLeaflet);
-
-      const jsPeer = document.createElement('script');
-      jsPeer.src = cdn + '/peerjs@1.5.4/dist/peerjs.min.js';
-      document.head.appendChild(jsPeer);
-    })();
-  </script>
 </head>
 <body>
-  <h3>TACTICAL SYSTEM // CAM, THERMAL & GPS</h3>
-  
+  <h3>TACTICAL SYSTEM // CAM, THERMAL &amp; GPS</h3>
+
+  <!-- MENU UTAMA -->
   <div id="menu" class="box">
     <p>Pilih Mode Perangkat:</p>
     <button class="btn-red" onclick="mulaiKamera()">1. KAMERA + GPS (Samsung)</button>
     <button class="btn-red" onclick="mulaiPemantau()">2. PEMANTAU + MAP (Oppo)</button>
+    <div class="muted-text">
+      Catatan: Filter NV &amp; Thermal adalah simulasi berbasis kecerahan piksel.
+    </div>
   </div>
 
-  <!-- PANEL SAMSUNG -->
+  <!-- PANEL SAMSUNG (PENGIRIM) -->
   <div id="panel-kamera" class="box" style="display:none;">
-    <h4 style="color:#ff4d4d; margin:0;">MODE KAMERA & GPS AKTIF</h4>
-    <p>ID Perangkat: <b id="peer-id" style="color:#00ff88; font-size:18px;">Menghubungkan server...</b></p>
-    <div id="status-gps-cam" class="info-panel">GPS: Mencari satelit...</div>
+    <div class="header-row">
+      <h4 style="color:#ff4d4d;">MODE KAMERA &amp; GPS AKTIF</h4>
+      <button class="btn-gray" onclick="keluarMode()" style="margin:0; padding:6px 10px;">Keluar</button>
+    </div>
+
+    <div class="auth-box">
+      <div>ID Perangkat: <span id="peer-id" class="auth-val">Menghubungkan...</span></div>
+      <div>PIN Akses: <span id="peer-pin" class="auth-pin">----</span></div>
+      <button id="btn-copy-auth" class="btn-blue" onclick="salinAkses()" style="margin-top:6px;">Salin ID &amp; PIN</button>
+    </div>
+
+    <div id="status-konek-cam" class="status-line">Menunggu koneksi pemantau...</div>
+    <div class="info-panel">
+      <div id="status-gps-cam">GPS: Mencari satelit...</div>
+      <div id="status-baterai-cam">Baterai: Membaca status...</div>
+      <div id="status-wakelock" style="color:#ffd166;">Layar: Mengaktifkan Wake Lock...</div>
+    </div>
+
     <video id="video-lokal" autoplay muted playsinline></video>
   </div>
 
-  <!-- PANEL OPPO -->
+  <!-- PANEL OPPO (PEMANTAU) -->
   <div id="panel-pemantau" class="box" style="display:none;">
-    <h4 style="color:#00ff88; margin:0;">MODE PEMANTAU TAKTIS</h4>
-    <input type="text" id="target-id" placeholder="Ketik ID Samsung (misal: cam-1234)" style="padding:10px; width:60%; border-radius:4px; border:none;">
-    <button class="btn-red" onclick="hubungkan()">HUBUNGKAN</button>
-    <div id="status-konek" style="font-size:12px; color:#aaa; margin-top:4px;">Status: Siap menghubungkan</div>
-
-    <!-- KONTROL KAMERA & FILTER -->
-    <div style="margin-top:10px;">
-      <button onclick="gantiKameraSamsung()" style="background:#333; border-color:#666;">🔄 Ganti Lensa Depan/Belakang</button>
+    <div class="header-row">
+      <h4 style="color:#00ff88;">MODE PEMANTAU TAKTIS</h4>
+      <button class="btn-gray" onclick="keluarMode()" style="margin:0; padding:6px 10px;">Keluar</button>
     </div>
 
+    <div class="form-row">
+      <input type="text" id="target-id" placeholder="ID Samsung (misal: cam-abc123)" autocomplete="off" autocapitalize="none">
+      <input type="text" id="target-pin" placeholder="PIN 4 digit" inputmode="numeric" maxlength="6" autocomplete="off">
+      <button id="btn-hubungkan" class="btn-red" onclick="hubungkan()">HUBUNGKAN</button>
+    </div>
+    <div id="status-konek" class="status-line">Status: Siap menghubungkan</div>
+
+    <!-- KONTROL KAMERA -->
+    <div class="mode-bar">
+      <button id="btn-lensa" class="btn-gray" onclick="gantiKameraSamsung()" disabled>Ganti Lensa</button>
+      <button id="btn-senter" class="btn-gray" onclick="toggleSenterSamsung()" disabled>Senter: OFF</button>
+      <button id="btn-snapshot" class="btn-blue" onclick="ambilSnapshot()" disabled>Ambil Foto</button>
+      <button id="btn-rekam" class="btn-gray" onclick="toggleRekam()" disabled>Rekam</button>
+    </div>
+
+    <!-- PILIHAN FILTER -->
     <div class="mode-bar">
       <button id="btn-normal" class="active-mode" onclick="pilihMode('normal')">Normal</button>
       <button id="btn-nv" onclick="pilihMode('nv')">Night Vision</button>
@@ -74,141 +217,383 @@
       <button id="btn-gabung" onclick="pilihMode('gabung')">Gabung (NV + Thermal)</button>
     </div>
 
-    <!-- LAYAR VIDEO NORMAL & FILTER -->
-    <video id="video-remote" autoplay playsinline></video>
-    <div id="label-atas" class="label-split">[ ATAS: NIGHT VISION MODE ]</div>
+    <!-- LAYAR VIDEO & KANVAS FILTER -->
+    <video id="video-remote" autoplay muted playsinline></video>
+    <div id="label-atas" class="label-split">[ ATAS: NIGHT VISION (SIMULASI) ]</div>
     <canvas id="canvas-utama"></canvas>
-    <div id="label-bawah" class="label-split">[ BAWAH: THERMAL IMAGING ]</div>
+    <div id="label-bawah" class="label-split">[ BAWAH: THERMAL (SIMULASI) ]</div>
     <canvas id="canvas-kedua"></canvas>
-    
-    <!-- INFO GPS & SUHU -->
-    <div id="info-gps-remote" class="info-panel">
-      Koordinat: Menunggu data GPS ...<br>
-      Suhu Lokasi: Menunggu data satelit...
+
+    <!-- TELEMETRI GPS, CUACA & BATERAI -->
+    <div class="info-panel">
+      <div id="gps-koordinat">Koordinat: Menunggu data GPS...</div>
+      <div id="gps-gerak">Kecepatan / Arah: -</div>
+      <div id="gps-baterai">Baterai Samsung: -</div>
+      <div id="gps-cuaca">Suhu Lokasi: Menunggu koordinat...</div>
+      <div id="gps-waktu">Update terakhir: -</div>
+    </div>
+
+    <!-- KONTROL PETA -->
+    <div class="mode-bar" style="margin-top:10px;">
+      <button id="btn-autofollow" class="active-mode" onclick="toggleAutoFollow()">Auto-Follow Peta: ON</button>
     </div>
     <div id="map"></div>
-    <a id="link-gmaps" href="#" target="_blank" style="display:none;">
-      <button class="btn-maps">Buka Lokasi di Google Maps</button>
+    <a id="link-gmaps" class="btn-maps-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none;">
+      Buka Lokasi di Google Maps
     </a>
   </div>
 
   <script>
-    let peer, streamLokal, connData, map, marker, lokasiTerakhir;
+    // === KONFIGURASI JARINGAN ===
+    const configPeer = {
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' }
+          // Jika Samsung & Oppo beda jaringan seluler / CGNAT ketat, aktifkan TURN server:
+          // ,{
+          //   urls: 'turn:HOST_TURN_KAMU:3478',
+          //   username: 'USERNAME_TURN',
+          //   credential: 'PASSWORD_TURN'
+          // }
+        ]
+      }
+    };
+
+    // === STATE GLOBAL ===
+    let currentMode = null; // 'camera' | 'monitor' | null
+    let peer = null;
+    let connData = null;
+    let activeCall = null;   // sisi Samsung
+    let remoteCall = null;   // sisi Oppo
+    let streamLokal = null;
+    let remoteStream = null;
+    let watchId = null;
+    let wakeLock = null;
+    let batteryObj = null;
+    let peerRetryCount = 0;
+
+    // State Samsung
+    let idPerangkat = '';
+    let pinAktif = '';
     let kameraBelakang = true;
+    let torchAktif = false;
+    let torchSupported = false;
+    let lokasiTerakhir = null;
+    let batteryInfo = null;
+
+    // State Oppo
+    let map = null;
+    let marker = null;
+    let accuracyCircle = null;
+    let lokasiTerakhirRemote = null;
+    let autoFollow = true;
+    let firstGpsLock = true;
     let modeFilter = 'normal';
+    let animFrameId = null;
+    let isAuthenticated = false;
+    let manualDisconnect = false;
+    let reconnectTimer = null;
+    let lastTargetId = '';
+    let lastPin = '';
+
+    // Cuaca
     let lastWeatherFetch = 0;
-    let infoSuhuTeks = "Suhu Lokasi: Memuat data cuaca...";
+    let lastWeatherCoords = null;
+    let infoSuhuTeks = 'Suhu Lokasi: Menunggu koordinat...';
 
-    const stunServer = ['stun:', 'stun.l.', 'google', '.com:19302'].join('');
-    const configPeer = { config: { iceServers: [{ urls: stunServer }] } };
+    // Rekam Video
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let isRecording = false;
 
-    // --- BAGIAN SAMSUNG ---
+    // Kanvas filter (dibuat sekali agar ringan di HP)
+    const scratchCanvas = document.createElement('canvas');
+    const scratchCtx = scratchCanvas.getContext('2d', { willReadFrequently: true });
+    let nvImgData = null;
+    let thImgData = null;
+
+    // Lookup Table warna Thermal (Ironbow) 0-255
+    const thermalLUT = (function buatThermalLUT() {
+      const stops = [
+        { p: 0.00, r: 10,  g: 0,   b: 40 },
+        { p: 0.25, r: 0,   g: 30,  b: 180 },
+        { p: 0.50, r: 200, g: 0,   b: 100 },
+        { p: 0.75, r: 255, g: 165, b: 0 },
+        { p: 1.00, r: 255, g: 255, b: 220 }
+      ];
+      const lut = new Uint8ClampedArray(256 * 3);
+      for (let i = 0; i < 256; i++) {
+        const t = i / 255;
+        let a = stops[0];
+        let b = stops[stops.length - 1];
+        for (let s = 0; s < stops.length - 1; s++) {
+          if (t >= stops[s].p && t <= stops[s + 1].p) {
+            a = stops[s];
+            b = stops[s + 1];
+            break;
+          }
+        }
+        const f = (t - a.p) / (b.p - a.p || 1);
+        lut[i * 3]     = Math.round(a.r + (b.r - a.r) * f);
+        lut[i * 3 + 1] = Math.round(a.g + (b.g - a.g) * f);
+        lut[i * 3 + 2] = Math.round(a.b + (b.b - a.b) * f);
+      }
+      return lut;
+    })();
+
+    // === UTILITAS ===
+    function buatIdAcak() {
+      const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+      let acak = '';
+      for (let i = 0; i < 6; i++) {
+        acak += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return 'cam-' + acak;
+    }
+
+    function buatPinAcak() {
+      return String(Math.floor(1000 + Math.random() * 9000));
+    }
+
+    function setStatus(idEl, teks, warna) {
+      const el = document.getElementById(idEl);
+      if (!el) return;
+      el.textContent = teks;
+      if (warna) el.style.color = warna;
+    }
+
+    function arahMataAngin(deg) {
+      if (typeof deg !== 'number' || Number.isNaN(deg)) return '-';
+      const arah = ['U', 'TL', 'T', 'TG', 'S', 'BD', 'B', 'BL'];
+      const idx = Math.round(((deg % 360) + 360) % 360 / 45) % 8;
+      return `${Math.round(deg)}° (${arah[idx]})`;
+    }
+
+    async function aktifkanWakeLock() {
+      const el = document.getElementById('status-wakelock');
+      if (!('wakeLock' in navigator)) {
+        if (el) el.textContent = 'Layar: Wake Lock tidak didukung (jaga layar tetap menyala manual).';
+        return;
+      }
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+        if (el) {
+          el.textContent = 'Layar: Wake Lock aktif (layar tidak otomatis mati).';
+          el.style.color = '#00ff88';
+        }
+        wakeLock.addEventListener('release', () => {
+          if (currentMode === 'camera' && document.visibilityState === 'visible') {
+            el.textContent = 'Layar: Wake Lock terlepas.';
+            el.style.color = '#ffd166';
+          }
+        });
+      } catch (err) {
+        if (el) {
+          el.textContent = 'Layar: Wake Lock gagal (' + err.name + ').';
+          el.style.color = '#ff8888';
+        }
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && currentMode === 'camera') {
+        aktifkanWakeLock();
+      }
+    });
+
+    function salinAkses() {
+      const teks = `ID: ${idPerangkat}\nPIN: ${pinAktif}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(teks)
+          .then(() => {
+            const btn = document.getElementById('btn-copy-auth');
+            btn.textContent = 'Tersalin!';
+            setTimeout(() => { btn.textContent = 'Salin ID & PIN'; }, 1500);
+          })
+          .catch(() => alert(teks));
+      } else {
+        alert(teks);
+      }
+    }
+
+    // === BAGIAN SAMSUNG (KAMERA + GPS) ===
     function mulaiKamera() {
-      if (typeof Peer === 'undefined') return alert("Library masih dimuat, tunggu 2 detik lalu tekan lagi.");
+      if (typeof Peer === 'undefined') {
+        alert('Library PeerJS belum selesai dimuat. Tunggu sebentar lalu coba lagi.');
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert('Akses kamera butuh HTTPS atau browser modern (Chrome Android).');
+        return;
+      }
+
+      currentMode = 'camera';
+      kameraBelakang = true;
+      torchAktif = false;
+      torchSupported = false;
+      peerRetryCount = 0;
+      pinAktif = buatPinAcak();
+
       document.getElementById('menu').style.display = 'none';
       document.getElementById('panel-kamera').style.display = 'block';
+      document.getElementById('peer-pin').textContent = pinAktif;
+      document.getElementById('peer-id').textContent = 'Menghubungkan...';
 
+      aktifkanWakeLock();
       mulaiKirimGPS();
-      nyalakanStreamKamera();
+      mulaiMonitorBaterai();
+      nyalakanStreamKamera(false);
+      initPeerSamsung();
     }
 
-    function nyalakanStreamKamera() {
-      if (streamLokal) {
-        streamLokal.getTracks().forEach(track => track.stop());
+    function initPeerSamsung() {
+      if (peer) {
+        peer.destroy();
+        peer = null;
       }
-      const modeLensa = kameraBelakang ? "environment" : "user";
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: modeLensa }, audio: false })
-        .then(stream => {
-          streamLokal = stream;
-          document.getElementById('video-lokal').srcObject = stream;
-          
-          if (!peer) {
-            const idAcak = 'cam-' + Math.floor(1000 + Math.random() * 9000);
-            peer = new Peer(idAcak, configPeer);
-            peer.on('open', id => { document.getElementById('peer-id').innerText = id; });
-            peer.on('error', err => { document.getElementById('peer-id').innerText = "Error: " + err.type; });
-            peer.on('connection', conn => {
-              connData = conn;
-              conn.on('open', () => { if (lokasiTerakhir) connData.send(lokasiTerakhir); });
-              conn.on('data', msg => {
-                if (msg === 'MINTA_VIDEO' && streamLokal) {
-                  peer.call(conn.peer, streamLokal);
-                } else if (msg === 'GANTI_LENSA') {
-                  kameraBelakang = !kameraBelakang;
-                  nyalakanStreamKamera();
-                }
-              });
-            });
-          } else if (connData && connData.open) {
-            peer.call(connData.peer, streamLokal);
-          }
-        })
-        .catch(err => alert("Gagal akses kamera: " + err));
-    }
+      idPerangkat = buatIdAcak();
+      peer = new Peer(idPerangkat, configPeer);
 
-    function mulaiKirimGPS() {
-      if ("geolocation" in navigator) {
-        navigator.geolocation.watchPosition(pos => {
-          lokasiTerakhir = {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            acc: Math.round(pos.coords.accuracy)
-          };
-          document.getElementById('status-gps-cam').innerText = 
-            `GPS Aktif: ${lokasiTerakhir.lat.toFixed(6)}, ${lokasiTerakhir.lng.toFixed(6)} (Akurasi: ${lokasiTerakhir.acc}m)`;
-          if (connData && connData.open) connData.send(lokasiTerakhir);
-        }, err => {
-          document.getElementById('status-gps-cam').innerText = "GPS Error (" + err.message + "): Nyalakan Lokasi HP!";
-        }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
-      }
-    }
-
-    // --- BAGIAN OPPO ---
-    function mulaiPemantau() {
-      if (typeof Peer === 'undefined' || typeof L === 'undefined') {
-        return alert("Peta & sistem masih dimuat, tunggu 2 detik lalu tekan lagi.");
-      }
-      document.getElementById('menu').style.display = 'none';
-      document.getElementById('panel-pemantau').style.display = 'block';
-      
-      peer = new Peer(configPeer);
-      peer.on('call', call => {
-        call.answer();
-        call.on('stream', remoteStream => {
-          const vid = document.getElementById('video-remote');
-          vid.srcObject = remoteStream;
-          document.getElementById('status-konek').innerText = "Status: Terhubung (Live)";
-          document.getElementById('status-konek').style.color = "#00ff88";
-          requestAnimationFrame(prosesFrameFilter);
-        });
+      peer.on('open', id => {
+        peerRetryCount = 0;
+        document.getElementById('peer-id').textContent = id;
+        setStatus('status-konek-cam', 'Siap. Menunggu pemantau memasukkan ID & PIN...', '#aaa');
       });
 
-      const tileUrl = ['https://', '{s}.tile.', 'openstreetmap', '.org/{z}/{x}/{y}.png'].join('');
-      map = L.map('map').setView([-1.4300, 119.9000], 5);
-      L.tileLayer(tileUrl, { attribution: '© OpenStreetMap' }).addTo(map);
+      peer.on('disconnected', () => {
+        if (currentMode !== 'camera' || !peer || peer.destroyed) return;
+        setStatus('status-konek-cam', 'Koneksi server terputus, menyambung ulang...', '#ffd166');
+        setTimeout(() => {
+          if (currentMode === 'camera' && peer && !peer.destroyed) peer.reconnect();
+        }, 2000);
+      });
+
+      peer.on('error', err => {
+        if (err.type === 'unavailable-id' && peerRetryCount < 5) {
+          peerRetryCount++;
+          initPeerSamsung();
+          return;
+        }
+        setStatus('status-konek-cam', 'Peer Error: ' + err.type, '#ff4d4d');
+      });
+
+      peer.on('connection', conn => {
+        conn.on('data', msg => {
+          if (!msg || typeof msg !== 'object') return;
+
+          if (msg.type === 'AUTH') {
+            if (msg.pin !== pinAktif) {
+              conn.send({ type: 'AUTH_FAIL', reason: 'PIN salah!' });
+              setTimeout(() => conn.close(), 300);
+              return;
+            }
+            if (connData && connData !== conn) {
+              try { connData.close(); } catch (_) {}
+            }
+            connData = conn;
+            setStatus('status-konek-cam', 'Pemantau terhubung (autentikasi valid).', '#00ff88');
+            connData.send({
+              type: 'AUTH_OK',
+              torchSupported,
+              torchOn: torchAktif,
+              camera: kameraBelakang ? 'back' : 'front'
+            });
+            if (lokasiTerakhir) connData.send(lokasiTerakhir);
+            if (batteryInfo) connData.send(batteryInfo);
+            kirimVideoKePemantau();
+            return;
+          }
+
+          // Perintah hanya diterima dari pemantau yang sudah terautentikasi
+          if (conn !== connData) return;
+
+          if (msg.type === 'GANTI_LENSA') {
+            kameraBelakang = !kameraBelakang;
+            torchAktif = false;
+            nyalakanStreamKamera(true);
+          } else if (msg.type === 'TOGGLE_SENTER') {
+            toggleSenterLokal();
+          } else if (msg.type === 'MINTA_VIDEO') {
+            kirimVideoKePemantau();
+          }
+        });
+
+        conn.on('close', () => {
+          if (conn === connData) {
+            connData = null;
+            if (activeCall) {
+              try { activeCall.close(); } catch (_) {}
+              activeCall = null;
+            }
+            setStatus('status-konek-cam', 'Pemantau terputus. Menunggu koneksi ulang...', '#ffd166');
+          }
+        });
+      });
     }
 
-    function hubungkan() {
-      const targetId = document.getElementById('target-id').value.trim();
-      if (!targetId) return alert("ID content");
+    async function nyalakanStreamKamera(isSwitch = false) {
+      if (streamLokal) {
+        streamLokal.getTracks().forEach(t => t.stop());
+      }
+      const modeLensa = kameraBelakang ? 'environment' : 'user';
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: modeLensa },
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+            frameRate: { ideal: 15, max: 20 }
+          },
+          audio: false
+        });
 
-      document.getElementById('status-konek').innerText = "Status: Menghubungi " + targetId + "...";
-      connData = peer.connect(targetId);
-      connData.on('open', () => { connData.send('MINTA_VIDEO'); });
+        streamLokal = stream;
+        document.getElementById('video-lokal').srcObject = stream;
 
-      connData.on('data', data => {
-        if (data.lat && data.lng) {
-          ambilDataSuhu(data.lat, data.lng);
-          document.getElementById('info-gps-remote').innerHTML = 
-            `Koordinat Live: ${data.lat.toFixed(6)}, ${data.lng.toFixed(6)} (±${data.acc}m)<br>${infoSuhuTeks}`;
-          
-          const posBaru = [data.lat, data.lng];
-          map.setView(posBaru, 17);
-          if (!marker) {
-            marker = L.marker(posBaru).addTo(map).bindPopup("location").openPopup();
-          } else {
-            marker.setLatLng(posBaru);
+        const newTrack = stream.getVideoTracks()[0];
+        const caps = (newTrack && typeof newTrack.getCapabilities === 'function')
+          ? newTrack.getCapabilities()
+          : {};
+        torchSupported = Boolean(caps.torch);
+
+        if (isSwitch && activeCall && activeCall.peerConnection) {
+          try {
+            const senders = activeCall.peerConnection.getSenders();
+            const videoSender = senders.find(s => s.track && s.track.kind === 'video') || senders[0];
+            if (videoSender) {
+              await videoSender.replaceTrack(newTrack);
+            } else {
+              kirimVideoKePemantau();
+            }
+          } catch (_) {
+            kirimVideoKePemantau();
           }
-          const gmapsBase = ['https://', 'maps.', 'google', '.com/?q='].join('');
-          const btnMaps = document.getElementById('link-gmaps');
-    
+        } else if (connData && connData.open && !activeCall) {
+          kirimVideoKePemantau();
+        }
+
+        kirimStatusKamera();
+      } catch (err) {
+        alert('Gagal akses kamera: ' + err.message);
+      }
+    }
+
+    function kirimVideoKePemantau() {
+      if (!peer || !connData || !connData.open || !streamLokal) return;
+      if (activeCall) {
+        try { activeCall.close(); } catch (_) {}
+        activeCall = null;
+      }
+      activeCall = peer.call(connData.peer, streamLokal);
+      if (activeCall) {
+        activeCall.on('close', () => { activeCall = null; });
+        activeCall.on('error', () => { activeCall = null; });
+      }
+    }
+
+    async function toggleSenterLokal() {
+      if (!streamLokal) return;
+      const track = streamLokal.getVideoTracks()[0];
+      if (!track || !torchSupported) {
+        kirimStatusKamera('Flash/senter ti
